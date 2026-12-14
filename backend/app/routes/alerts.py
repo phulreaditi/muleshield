@@ -1,6 +1,9 @@
 """Alerts and full-batch detection endpoints."""
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -12,13 +15,29 @@ router = APIRouter(tags=["alerts"])
 
 
 @router.get("/alerts", response_model=list[AlertItem])
-def list_alerts(db: Session = Depends(get_db)) -> list[AlertItem]:
-    """Return all flagged accounts sorted by risk_score descending."""
+def list_alerts(
+    sort_by: Literal["rule", "ml"] = Query("rule"),
+    db: Session = Depends(get_db),
+) -> list[AlertItem]:
+    """Return all flagged accounts sorted by rule risk_score or ml_score descending."""
+    if sort_by == "ml":
+        order_clauses = (
+            case((DetectionResult.ml_score.is_(None), 1), else_=0).asc(),
+            func.coalesce(DetectionResult.ml_score, -1.0).desc(),
+            DetectionResult.risk_score.desc(),
+            Account.id.asc(),
+        )
+    else:
+        order_clauses = (
+            DetectionResult.risk_score.desc(),
+            Account.id.asc(),
+        )
+
     rows = (
         db.query(DetectionResult, Account)
         .join(Account, DetectionResult.account_id == Account.id)
         .filter(DetectionResult.is_flagged.is_(True))
-        .order_by(DetectionResult.risk_score.desc(), Account.id.asc())
+        .order_by(*order_clauses)
         .all()
     )
 
@@ -29,6 +48,7 @@ def list_alerts(db: Session = Depends(get_db)) -> list[AlertItem]:
             account_type=account.account_type,
             created_at=account.created_at,
             risk_score=result.risk_score,
+            ml_score=result.ml_score,
             is_flagged=result.is_flagged,
             reasons=list(result.reasons or []),
             reasons_count=len(result.reasons or []),

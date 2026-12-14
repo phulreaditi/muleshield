@@ -4,7 +4,7 @@ import os
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -35,7 +35,22 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Create all database tables if they do not exist."""
+    """Create all database tables and ensure Level 2 nullable columns exist on legacy DBs."""
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _ensure_column("accounts", "ring_id", "VARCHAR(64)")
+    _ensure_column("accounts", "eval_cohort", "VARCHAR(32)")
+    _ensure_column("detection_results", "ml_score", "FLOAT")
+    _ensure_column("detection_results", "ml_top_features", "JSON")
+
+
+def _ensure_column(table_name: str, column_name: str, column_sql: str) -> None:
+    """Add a missing nullable column to an existing SQLite table without losing data."""
+    inspector = inspect(engine)
+    if not inspector.has_table(table_name):
+        return
+    existing = {col["name"] for col in inspector.get_columns(table_name)}
+    if column_name not in existing:
+        with engine.begin() as conn:
+            conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_sql}"))

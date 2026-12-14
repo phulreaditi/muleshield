@@ -13,6 +13,11 @@ venv/
 *.sqlite
 *.sqlite3
 
+# ML model binaries (metrics/PR/feature_importance JSONs are committed)
+backend/artifacts/*.joblib
+backend/artifacts/*.pkl
+backend/artifacts/*.ubj
+
 # Node / Frontend
 node_modules/
 dist/

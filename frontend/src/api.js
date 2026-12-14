@@ -31,12 +31,25 @@ export function fetchStats() {
   return request("/stats");
 }
 
-export function fetchAccounts(page = 1, pageSize = 20) {
-  return request(`/accounts?page=${page}&page_size=${pageSize}`);
+export function fetchAccounts(page = 1, pageSize = 20, sortBy = "rule") {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+    sort_by: sortBy,
+  });
+  return request(`/accounts?${params.toString()}`);
 }
 
 export function fetchAccountDetail(accountId) {
   return request(`/accounts/${encodeURIComponent(accountId)}`);
+}
+
+export function fetchAccountScore(accountId) {
+  return request(`/score/${encodeURIComponent(accountId)}`);
+}
+
+export function fetchModelMetrics() {
+  return request("/model/metrics");
 }
 
 export function fetchTransactions({ page = 1, pageSize = 20, accountId = "" } = {}) {
@@ -61,8 +74,9 @@ export function createTransaction({ sender_id, receiver_id, amount }) {
   });
 }
 
-export function fetchAlerts() {
-  return request("/alerts");
+export function fetchAlerts(sortBy = "rule") {
+  const params = new URLSearchParams({ sort_by: sortBy });
+  return request(`/alerts?${params.toString()}`);
 }
 
 export function runDetection() {

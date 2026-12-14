@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { fetchAccounts, fetchStats, formatINR } from "../api";
 import DataTable from "../components/DataTable";
@@ -7,39 +7,52 @@ import RiskBadge from "../components/RiskBadge";
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [topAccounts, setTopAccounts] = useState([]);
+  const [sortBy, setSortBy] = useState("rule");
   const [loading, setLoading] = useState(true);
+  const [tableLoading, setTableLoading] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const [statsData, accountsData] = await Promise.all([
-          fetchStats(),
-          fetchAccounts(1, 5),
-        ]);
-        if (!active) return;
-        setStats(statsData);
-        setTopAccounts(accountsData.items || []);
-      } catch (err) {
-        if (active) setError(err.message || "Failed to load dashboard data.");
-      } finally {
-        if (active) setLoading(false);
-      }
+  const loadInitial = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [statsData, accountsData] = await Promise.all([
+        fetchStats(),
+        fetchAccounts(1, 10, "rule"),
+      ]);
+      setStats(statsData);
+      setTopAccounts(accountsData.items || []);
+    } catch (err) {
+      setError(err.message || "Failed to load dashboard data.");
+    } finally {
+      setLoading(false);
     }
-    load();
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    loadInitial();
+  }, [loadInitial]);
+
+  async function handleSortChange(nextSort) {
+    if (nextSort === sortBy) return;
+    setSortBy(nextSort);
+    setTableLoading(true);
+    setError("");
+    try {
+      const accountsData = await fetchAccounts(1, 10, nextSort);
+      setTopAccounts(accountsData.items || []);
+    } catch (err) {
+      setError(err.message || "Failed to sort accounts.");
+    } finally {
+      setTableLoading(false);
+    }
+  }
 
   if (loading) {
     return <div className="status-box">Loading dashboard...</div>;
   }
 
-  if (error) {
+  if (error && !stats) {
     return <div className="status-box error">{error}</div>;
   }
 
@@ -61,12 +74,17 @@ export default function Dashboard() {
     },
     {
       key: "risk_score",
-      header: "Risk Score",
+      header: "Rule Score",
       render: (row) => <RiskBadge score={row.risk_score} />,
     },
     {
+      key: "ml_score",
+      header: "ML Score",
+      render: (row) => <RiskBadge score={row.ml_score} decimals={1} nullLabel="No model" />,
+    },
+    {
       key: "reasons_count",
-      header: "Triggered Rules",
+      header: "Rules Hit",
       align: "right",
     },
     {
@@ -85,11 +103,16 @@ export default function Dashboard() {
       <div className="page-header">
         <div>
           <h1>Overview</h1>
-          <p className="muted">Rule-based UPI mule monitoring across seeded and live transactions.</p>
+          <p className="muted">Rule-based and ML mule monitoring across seeded and live transactions.</p>
         </div>
-        <Link to="/alerts" className="btn btn-secondary">
-          View All Alerts
-        </Link>
+        <div className="header-actions">
+          <Link to="/model" className="btn btn-secondary">
+            Model Evaluation
+          </Link>
+          <Link to="/alerts" className="btn btn-secondary">
+            View All Alerts
+          </Link>
+        </div>
       </div>
 
       <section className="stats-grid" aria-label="Platform statistics">
@@ -102,7 +125,7 @@ export default function Dashboard() {
           <div className="stat-value">{stats?.total_accounts?.toLocaleString("en-IN") ?? 0}</div>
         </div>
         <div className="stat-card stat-card-alert">
-          <div className="stat-label">Flagged Accounts</div>
+          <div className="stat-label">Rule-Flagged Accounts</div>
           <div className="stat-value">{stats?.flagged_accounts?.toLocaleString("en-IN") ?? 0}</div>
         </div>
         <div className="stat-card">
@@ -111,16 +134,44 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {error && <div className="inline-alert error">{error}</div>}
+
       <section className="card">
         <div className="card-header">
-          <h2>Top 5 Riskiest Accounts</h2>
-          <span className="muted">Sorted by risk score descending</span>
+          <div>
+            <h2>Top 10 Riskiest Accounts</h2>
+            <span className="muted">
+              Sorted by {sortBy === "ml" ? "ML score" : "rule risk score"} descending
+            </span>
+          </div>
+          <div className="sort-toggle" role="group" aria-label="Sort accounts by">
+            <button
+              type="button"
+              className={`sort-btn ${sortBy === "rule" ? "active" : ""}`}
+              onClick={() => handleSortChange("rule")}
+              disabled={tableLoading}
+            >
+              Sort: Rules
+            </button>
+            <button
+              type="button"
+              className={`sort-btn ${sortBy === "ml" ? "active" : ""}`}
+              onClick={() => handleSortChange("ml")}
+              disabled={tableLoading}
+            >
+              Sort: ML Score
+            </button>
+          </div>
         </div>
-        <DataTable
-          columns={columns}
-          rows={topAccounts}
-          emptyMessage="No accounts available."
-        />
+        {tableLoading ? (
+          <div className="status-box">Refreshing account ranking...</div>
+        ) : (
+          <DataTable
+            columns={columns}
+            rows={topAccounts}
+            emptyMessage="No accounts available."
+          />
+        )}
       </section>
     </div>
   );

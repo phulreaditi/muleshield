@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import init_db
-from app.routes import accounts, alerts, transactions
+from app.routes import accounts, alerts, ml, transactions
 from app.schemas import HealthResponse
 
 
@@ -45,3 +45,4 @@ def health_check() -> HealthResponse:
 app.include_router(accounts.router, prefix="/api")
 app.include_router(transactions.router, prefix="/api")
 app.include_router(alerts.router, prefix="/api")
+app.include_router(ml.router, prefix="/api")

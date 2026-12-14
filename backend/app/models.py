@@ -17,8 +17,10 @@ class Account(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     account_type: Mapped[str] = mapped_column(String(32), nullable=False, default="individual")
-    # Ground-truth evaluation label only; detectors must never read this column.
+    # Ground-truth evaluation metadata only; detectors and features must never read these columns.
     is_mule: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ring_id: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None, index=True)
+    eval_cohort: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
 
     detection_result: Mapped["DetectionResult | None"] = relationship(
         "DetectionResult",
@@ -48,6 +50,8 @@ class DetectionResult(Base):
 
     account_id: Mapped[str] = mapped_column(String(32), ForeignKey("accounts.id"), primary_key=True)
     risk_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ml_score: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    ml_top_features: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True, default=None)
     is_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     reasons: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     computed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

@@ -69,12 +69,14 @@ def _get_risk_summary(db: Session, account_id: str) -> AccountRiskSummary:
         return AccountRiskSummary(
             account_id=account_id,
             risk_score=0,
+            ml_score=None,
             is_flagged=False,
             reasons=[],
         )
     return AccountRiskSummary(
         account_id=account_id,
         risk_score=result.risk_score,
+        ml_score=result.ml_score,
         is_flagged=result.is_flagged,
         reasons=list(result.reasons or []),
     )

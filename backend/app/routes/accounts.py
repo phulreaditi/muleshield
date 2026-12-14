@@ -1,9 +1,10 @@
 """Account and platform statistics endpoints."""
 
 import math
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -59,19 +60,30 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
 def list_accounts(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    sort_by: Literal["rule", "ml"] = Query("rule"),
     db: Session = Depends(get_db),
 ) -> PaginatedAccountsResponse:
-    """Return paginated accounts sorted by risk_score descending."""
+    """Return paginated accounts sorted by rule risk_score or ml_score descending."""
     total = db.query(func.count(Account.id)).scalar() or 0
     total_pages = max(1, math.ceil(total / page_size))
+
+    if sort_by == "ml":
+        order_clauses = (
+            case((DetectionResult.ml_score.is_(None), 1), else_=0).asc(),
+            func.coalesce(DetectionResult.ml_score, -1.0).desc(),
+            func.coalesce(DetectionResult.risk_score, 0).desc(),
+            Account.id.asc(),
+        )
+    else:
+        order_clauses = (
+            func.coalesce(DetectionResult.risk_score, 0).desc(),
+            Account.id.asc(),
+        )
 
     rows = (
         db.query(Account, DetectionResult)
         .outerjoin(DetectionResult, Account.id == DetectionResult.account_id)
-        .order_by(
-            func.coalesce(DetectionResult.risk_score, 0).desc(),
-            Account.id.asc(),
-        )
+        .order_by(*order_clauses)
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
@@ -84,6 +96,7 @@ def list_accounts(
             created_at=account.created_at,
             account_type=account.account_type,
             risk_score=result.risk_score if result else 0,
+            ml_score=result.ml_score if result else None,
             is_flagged=result.is_flagged if result else False,
             reasons_count=len(result.reasons) if result and result.reasons else 0,
         )
@@ -138,6 +151,8 @@ def get_account_detail(
         created_at=account.created_at,
         account_type=account.account_type,
         risk_score=result.risk_score if result else 0,
+        ml_score=result.ml_score if result else None,
+        ml_top_features=list(result.ml_top_features) if result and result.ml_top_features else [],
         is_flagged=result.is_flagged if result else False,
         reasons=list(result.reasons) if result and result.reasons else [],
         computed_at=result.computed_at if result else None,

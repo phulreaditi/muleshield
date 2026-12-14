@@ -3,6 +3,7 @@ import Navbar from "./components/Navbar";
 import AccountDetail from "./pages/AccountDetail";
 import Alerts from "./pages/Alerts";
 import Dashboard from "./pages/Dashboard";
+import Model from "./pages/Model";
 import Transactions from "./pages/Transactions";
 
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/alerts" element={<Alerts />} />
+            <Route path="/model" element={<Model />} />
             <Route path="/accounts/:id" element={<AccountDetail />} />
           </Routes>
         </main>

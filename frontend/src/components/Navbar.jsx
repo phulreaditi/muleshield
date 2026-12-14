@@ -21,6 +21,9 @@ export default function Navbar() {
           <NavLink to="/alerts" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
             Alerts
           </NavLink>
+          <NavLink to="/model" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
+            Model
+          </NavLink>
         </nav>
       </div>
     </header>

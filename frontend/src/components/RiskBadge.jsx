@@ -1,5 +1,10 @@
-export default function RiskBadge({ score }) {
-  const numericScore = Number(score ?? 0);
+export default function RiskBadge({ score, nullLabel = "N/A", decimals = 0 }) {
+  if (score === null || score === undefined || Number.isNaN(Number(score))) {
+    return <span className="risk-badge risk-na">{nullLabel}</span>;
+  }
+
+  const numericScore = Number(score);
+  const display = decimals > 0 ? numericScore.toFixed(decimals) : Math.round(numericScore);
   let levelClass = "risk-low";
   let label = "Low";
 
@@ -12,8 +17,8 @@ export default function RiskBadge({ score }) {
   }
 
   return (
-    <span className={`risk-badge ${levelClass}`} title={`${label} risk (${numericScore}/100)`}>
-      {numericScore} &middot; {label}
+    <span className={`risk-badge ${levelClass}`} title={`${label} risk (${display}/100)`}>
+      {display} &middot; {label}
     </span>
   );
 }

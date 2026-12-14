@@ -20,11 +20,24 @@ class StatsResponse(BaseModel):
     total_flagged_amount: float
 
 
+class MLFeatureContribution(BaseModel):
+    """Single behavioral feature contribution for an account's ML score."""
+
+    feature: str
+    description: str
+    value: float | None = None
+    display_value: str
+    contribution: float
+    direction: str
+    summary: str
+
+
 class AccountRiskSummary(BaseModel):
     """Compact risk summary returned after detection or transaction creation."""
 
     account_id: str
     risk_score: int
+    ml_score: float | None = None
     is_flagged: bool
     reasons: list[str]
 
@@ -39,6 +52,7 @@ class AccountSummary(BaseModel):
     created_at: datetime
     account_type: str
     risk_score: int
+    ml_score: float | None = None
     is_flagged: bool
     reasons_count: int
 
@@ -101,6 +115,8 @@ class AccountDetailResponse(BaseModel):
     created_at: datetime
     account_type: str
     risk_score: int
+    ml_score: float | None = None
+    ml_top_features: list[MLFeatureContribution] = Field(default_factory=list)
     is_flagged: bool
     reasons: list[str]
     computed_at: datetime | None
@@ -115,10 +131,24 @@ class AlertItem(BaseModel):
     account_type: str
     created_at: datetime
     risk_score: int
+    ml_score: float | None = None
     is_flagged: bool
     reasons: list[str]
     reasons_count: int
     computed_at: datetime
+
+
+class AccountScoreResponse(BaseModel):
+    """Side-by-side rule and ML score details for a single account."""
+
+    account_id: str
+    rule_score: int
+    is_flagged_by_rules: bool
+    rule_reasons: list[str]
+    ml_score: float | None = None
+    ml_available: bool
+    ml_message: str
+    top_contributing_features: list[MLFeatureContribution] = Field(default_factory=list)
 
 
 class DetectionRunResponse(BaseModel):

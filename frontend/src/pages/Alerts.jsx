@@ -6,16 +6,17 @@ import RiskBadge from "../components/RiskBadge";
 
 export default function Alerts() {
   const [alerts, setAlerts] = useState([]);
+  const [sortBy, setSortBy] = useState("rule");
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
-  const loadAlerts = useCallback(async () => {
+  const loadAlerts = useCallback(async (sortMode) => {
     setLoading(true);
     setError("");
     try {
-      const items = await fetchAlerts();
+      const items = await fetchAlerts(sortMode);
       setAlerts(items);
     } catch (err) {
       setError(err.message || "Failed to load alerts.");
@@ -25,8 +26,8 @@ export default function Alerts() {
   }, []);
 
   useEffect(() => {
-    loadAlerts();
-  }, [loadAlerts]);
+    loadAlerts(sortBy);
+  }, [loadAlerts, sortBy]);
 
   async function handleRunAll() {
     setRunning(true);
@@ -35,9 +36,9 @@ export default function Alerts() {
     try {
       const res = await runDetection();
       setStatusMessage(
-        `Evaluated ${res.accounts_evaluated} accounts; ${res.flagged_accounts} flagged.`
+        `Evaluated ${res.accounts_evaluated} accounts; ${res.flagged_accounts} flagged by rules.`
       );
-      await loadAlerts();
+      await loadAlerts(sortBy);
     } catch (err) {
       setError(err.message || "Failed to run detection.");
     } finally {
@@ -63,8 +64,13 @@ export default function Alerts() {
     },
     {
       key: "risk_score",
-      header: "Risk",
+      header: "Rule Score",
       render: (row) => <RiskBadge score={row.risk_score} />,
+    },
+    {
+      key: "ml_score",
+      header: "ML Score",
+      render: (row) => <RiskBadge score={row.ml_score} decimals={1} nullLabel="No model" />,
     },
     {
       key: "reasons_count",
@@ -92,16 +98,38 @@ export default function Alerts() {
       <div className="page-header">
         <div>
           <h1>Flagged Alerts ({alerts.length})</h1>
-          <p className="muted">Accounts scoring 60 or higher across heuristic detection rules.</p>
+          <p className="muted">
+            Accounts scoring 60+ on Level 1 rules, with independent ML probability scores shown alongside.
+          </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={handleRunAll}
-          disabled={running || loading}
-        >
-          {running ? "Running Detection..." : "Re-run Full Detection"}
-        </button>
+        <div className="header-actions">
+          <div className="sort-toggle" role="group" aria-label="Sort alerts by">
+            <button
+              type="button"
+              className={`sort-btn ${sortBy === "rule" ? "active" : ""}`}
+              onClick={() => setSortBy("rule")}
+              disabled={loading || running}
+            >
+              Sort: Rules
+            </button>
+            <button
+              type="button"
+              className={`sort-btn ${sortBy === "ml" ? "active" : ""}`}
+              onClick={() => setSortBy("ml")}
+              disabled={loading || running}
+            >
+              Sort: ML Score
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleRunAll}
+            disabled={running || loading}
+          >
+            {running ? "Running Detection..." : "Re-run Full Detection"}
+          </button>
+        </div>
       </div>
 
       {statusMessage && <div className="inline-alert success">{statusMessage}</div>}

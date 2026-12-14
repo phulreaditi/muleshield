@@ -3,10 +3,13 @@
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from pathlib import Path
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.detectors.base import AccountSnapshot, DetectorContext, TransactionSnapshot
+from app.detectors.ml import MLDetector
 from app.detectors.rules import (
     FLAG_THRESHOLD,
     MAX_RISK_SCORE,
@@ -49,8 +52,13 @@ def _to_tx_snapshot(tx: Transaction) -> TransactionSnapshot:
 def run_detection_for_accounts(
     db: Session,
     account_ids: list[str] | None = None,
+    ml_model_path: Path | None = None,
 ) -> tuple[int, int, datetime]:
-    """Run all detectors for specified accounts (or all accounts) and persist results.
+    """Run rule and ML detectors for specified accounts (or all accounts) and persist results.
+
+    Rule scores (`risk_score`, `is_flagged`, `reasons`) and ML scores (`ml_score`,
+    `ml_top_features`) are stored separately without merging decisions. If no ML model
+    artifact exists, `ml_score` degrades gracefully to None.
 
     Returns:
         Tuple of (accounts_evaluated, flagged_count, reference_time).
@@ -71,11 +79,19 @@ def run_detection_for_accounts(
         all_transactions=all_tx_snapshots,
     )
     detector = RuleBasedDetector()
+    ml_detector = MLDetector(model_path=ml_model_path)
 
     account_query = db.query(Account)
     if account_ids is not None:
         account_query = account_query.filter(Account.id.in_(account_ids))
     accounts = account_query.all()
+
+    snapshots = [_to_account_snapshot(acc) for acc in accounts]
+    ml_scores_map = (
+        ml_detector.score_batch(snapshots, tx_by_account, as_of_time=reference_time)
+        if ml_detector.is_available
+        else {}
+    )
 
     existing_results = {
         res.account_id: res
@@ -85,8 +101,7 @@ def run_detection_for_accounts(
     } if accounts else {}
 
     flagged_count = 0
-    for account in accounts:
-        snapshot = _to_account_snapshot(account)
+    for account, snapshot in zip(accounts, snapshots):
         acc_txs = tx_by_account.get(account.id, [])
         output = detector.evaluate(snapshot, acc_txs, context, adjacency=adjacency)
 
@@ -95,11 +110,17 @@ def run_detection_for_accounts(
         if is_flagged:
             flagged_count += 1
 
+        ml_entry = ml_scores_map.get(account.id)
+        ml_score = ml_entry[0] if ml_entry is not None else None
+        ml_top_features = ml_entry[1] if ml_entry is not None else None
+
         record = existing_results.get(account.id)
         if record is None:
             record = DetectionResult(
                 account_id=account.id,
                 risk_score=risk_score,
+                ml_score=ml_score,
+                ml_top_features=ml_top_features,
                 is_flagged=is_flagged,
                 reasons=output.reasons,
                 computed_at=reference_time,
@@ -107,6 +128,8 @@ def run_detection_for_accounts(
             db.add(record)
         else:
             record.risk_score = risk_score
+            record.ml_score = ml_score
+            record.ml_top_features = ml_top_features
             record.is_flagged = is_flagged
             record.reasons = output.reasons
             record.computed_at = reference_time

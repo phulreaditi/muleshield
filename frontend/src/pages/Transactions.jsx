@@ -195,10 +195,16 @@ export default function Transactions() {
             </div>
             <div className="risk-update-row">
               <span>
-                Sender risk: <RiskBadge score={createResult.sender_risk.risk_score} />
+                Sender rule: <RiskBadge score={createResult.sender_risk.risk_score} />
               </span>
               <span>
-                Receiver risk: <RiskBadge score={createResult.receiver_risk.risk_score} />
+                Sender ML: <RiskBadge score={createResult.sender_risk.ml_score} decimals={1} nullLabel="No model" />
+              </span>
+              <span>
+                Receiver rule: <RiskBadge score={createResult.receiver_risk.risk_score} />
+              </span>
+              <span>
+                Receiver ML: <RiskBadge score={createResult.receiver_risk.ml_score} decimals={1} nullLabel="No model" />
               </span>
             </div>
           </div>
